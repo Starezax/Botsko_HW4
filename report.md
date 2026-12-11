@@ -1,69 +1,92 @@
 ---
 
-title: Homework 1
+title: Homework 4
 
 author: Botsko Arsen
 
 course: Artificial Intelligence · UCU
 
-date: 2026-11-23
+date: 2026-12-11
 
 ---
 
-## 1. Data and validation
+## 1. Task and data
+I used two models with 4 billion parameters: Gemma3-4B and MamayLM, which is basically Gemma3-4B further trained on Ukrainian. Everything ran on Kaggle with two T4 GPUs, and generation used vLLM.
 
-The train set contains 272,000 texts in English and German from eight domains. The train set is made up of 24.5% texts, 44.8% ai texts and 30.7% fusion texts.
+Train set has 1526 problems in 29 skills, such as decimal subtraction, unit conversion, fraction reduction and rounding. The test set has 3561 problems. Most answers are whole numbers: 1366 integers, 136 decimals and 24 fractions. 
 
-The observations that guided my realisation from EDA were:
-- 53% of the texts begin in the way as another text, usually a human text and its fusion versions. 75% Of the words in a fusion text are copied from the human text and the differences are spread throughout the whole text.
-- The median length of the train set is 460 words and 65% of the texts in the train set do not fit into the 512‑token limit of XLM‑R.
-- The test set differs slightly; it contains more Gutenberg and blog texts and fewer German texts (15% vs 19%) in the train set.
+For validation I took 25 percent of each skill, which gives 382 problems. The other 1144 problems (the fit set) were used for examples and for training.
 
-For validation, the train set was grouped by the 60 characters of each text and split by these groups, ensuring that a human text and its fusion version never appear on different sides of the split. From one fold I selected 40,000 texts for training and 10,000 texts for validation and all models are evaluated on the 10,000 validation texts.
+## 2. Exact calculator and answer reading
 
-## 2. Methods
+Models make arithmetic mistakes, so in most strategies the model writes a short Python program and I run it. Before running, the program is changed so that every division gives an exact fraction and rounding follows the school rule (5 always rounds up). This removes float errors, so 926 divided by 1000 becomes exactly 463/500.
 
-1. Baseline: TF‑IDF on word 1‑2‑grams and character 2‑5‑grams, giving 600,000 features. A small search chose regression with C = 30.
+For text answers I take the number after word "Відповідь". Numbers with spaces inside, like 1 220, are read correctly. When the model gives several answers, the most common one wins.
 
-2. Fine‑tuned encoders: XLM‑R base and mDeBERTa‑v3 base, trained for two epochs, learning rate 2e‑5, batch size 16.
+## 3. Prompting strategies
 
-3. Texts: I compared three ways to fit a long text into 512 tokens: using the first 510 tokens (head), using the first 255 and the last 255 tokens (head and tail) and averaging predictions over overlapping windows (chunking).
+I compared five ways of asking:
 
-4. Perplexity and style: a LLM (Qwen2.5‑0.5B) reads the first 1,024 tokens of each text and outputs how likely and how predictable each token is. From this I calculate the Fast‑DetectGPT score and the variation of that score along the text. These features, plus style statistics such as punctuation, sentence length and vocabulary variety, are fed into a model.
+1. Direct: give only the answer.
+2. Chain of thought: solve step by step, then give the answer.
+3. Few shot: four solved problems of the same skill are shown first.
+4. Program: write a Python program that computes the answer.
+5. Program with voting: five programs are sampled at temperature 0.7 and the most common answer is taken.
 
-5. I used a metamodel (regression) on top of the predictions from all models. After that I added a shift for each class, tuned to maximize macro‑F1. The shift is applied only if it improves the cross‑validated score.
+| Strategy | Gemma | MamayLM |
+|---|---|---|
+| Direct | 0.665 | 0.715 |
+| Chain of thought | 0.866 | 0.843 |
+| Few shot | 0.869 | 0.830 |
+| Program | 0.932 | 0.969 |
+| Program with voting | 0.961 | 0.948 |
 
-## 3. Results (validation macro-F1, 10k texts)
+Programs work best because the calculator does the arithmetic and the model only has to plan the solution. Voting helps Gemma but not MamayLM.
 
-| Model | macro-F1 | F1 human | F1 ai | F1 fusion |
-|---|---|---|---|---|
-| TF-IDF + logistic regression (baseline) | 0.871 | 0.807 | 0.984 | 0.821 |
-| XLM-R head and tail (reference) | 0.891 | 0.815 | 0.993 | 0.866 |
-| XLM-R head | 0.845 | 0.757 | 0.986 | 0.793 |
-| XLM-R head and tail with chunks | 0.773 | 0.550 | 0.990 | 0.779 |
-| mDeBERTa head and tail | 0.907 | 0.851 | 0.993 | 0.877 |
-| Perplexity + style LightGBM | 0.813 | 0.721 | 0.972 | 0.746 |
-| Average of XLM-R and mDeBERTa | 0.907 | 0.845 | 0.994 | 0.882 |
-| Stack of XLM-R and mDeBERTa | 0.918 | 0.871 | 0.995 | 0.889 |
-| Stack of all 6 models + shift (final) | 0.941 | 0.907 | 0.997 | 0.919 |
+## 4. Self-taught programs
 
+The train set has answers but no programs, so I let the models write their own. Each model wrote three programs for every fit problem, and I kept those that gave the right answer. A program was thrown away if it simply contained the answer as a number. Correct programs were found for 98.5 percent of fit problems. For the 17 problems that failed, mostly mass units and fractions, I added the hints from the train set, and that fixed 14 of them.
 
-On the leaderboard the final notebook achieved a score of 0.939. An extended version reached 0.959.
+I then used these programs as examples in the prompt:
 
-What worked:
-- Head and tail performed better than head only. On the 6,500 texts it achieved 0.900 versus 0.823, largely due to fusion. Integrated Gradients showed that 61% of the evidence for fusion lies in the tail.
-- mDeBERTa was the single model and averaging it with XLM‑R gives a small additional improvement.
-- The metamodel produced the gain. Because the models focus on aspects, they correct each others mistakes.
+1. Fixed examples: up to three solved programs from the same skill. MamayLM reached 0.976, and 0.982 with voting.
+2. Similar examples: the three most similar solved problems, found by character TF-IDF with a bonus for the same skill. MamayLM reached 0.995 with a single answer. This was the best setup without any training.
 
-What did not work:
-- Averaging over windows made the head and tail model much worse (0.891 to 0.773, F1 only 0.55). The middle parts of texts seem to be similar to fusion for the model. That is why human texts, of fusion texts, look mixed. For the head model, windows helped (0.845 to 0.877).
-- The perplexity and style features alone were weak (0.813), worse than TF‑IDF. They only help within the metamodel.
-- An earlier version of the metamodel used window predictions from both encoders. Did not include the normal mDeBERTa model.
+## 5. New problems for checking
 
-## 4. Final model
-The final model is a linear regression metamodel that uses TF‑IDF, XLM‑R and mDeBERTa (each with head and tail and with windows), plus the perplexity model and the style LightGBM model. The final model is trained on ten thousand validation texts. The final model uses class shifts: human 0, ai +0.55, fusion +0.05. On test, the final model predicts fifty‑one percent ai, while on validation the final model predicts forty‑two percent ai.
+Validation has only 382 problems, so a score of 0.99 or 1.0 gives not much info. So i decided that to get more test data it will be good to make new problems from solved ones. I replaced the numbers in a problem and in its correct programs, ran the programs again and kept the problem only if at least two programs agreed on the new answer and the answer type stayed the same. This gave 2887 new problems: 621 for checking and 2190 for training.
 
-How to run:
-1. Kaggle: hw3_Botsko.ipynb, add the competition data, turn on GPU T4 x2 and internet and press Run All. It takes four point eight hours and writes submission.csv.
-2. Results: every model saves its predictions to the ai‑hw3 folder. If you add the output of a run as input, these are reused and the run takes about fifty minutes.
-3. If you want to run it or with Colab, put the data in the data folder. SMOKE = True runs a test on tiny samples.
+## 6. Fine-tuning
+
+I fine-tuned both models with LoRA (rank 16) on 2256 correct programs for 1141 fit problems. All of these programs were written by the models themselves. Only 0.7 percent of the weights are trained. Training took one epoch with learning rate 0.0002.
+
+After a first check on the new problems, two skills were still weak: powers and rounding. For a second round I added more new problems from those skills, plus 500 from others, for 2939 programs in total. On the new problems all fine-tuned models scored about 0.99, and powers (0.87) and rounding (0.90) stayed the weakest.
+
+## 7. Checking programs on sibling problems
+
+Many problems in the train set share the same text with different numbers. I moved each correct program onto its siblings and checked whether it still gave the right answer. Only 3147 of 5451 correct programs passed. The rest were right by luck, for example they cut off digits where they should have rounded. I made a cleaner check set of 554 new problems using only programs that passed, and put the best checked program into each example in the prompt.
+
+## 9. Results
+
+| Setup | Validation | Clean new problems |
+|---|---|---|
+| MamayLM, direct answer | 0.715 | |
+| MamayLM, program | 0.969 | |
+| MamayLM, similar examples | 0.995 | |
+| Fine-tuned Gemma, program with voting | 0.987 | |
+| Fine-tuned MamayLM, program with voting | 0.992 | |
+| Fine-tuned MamayLM, similar examples with voting | 0.997 | 1.000 |
+| Fine-tuned MamayLM, checked examples with voting | 1.000 | 1.000 |
+| Final: both example sets + number check | 1.000 | 1.000 |
+
+The final submission uses fine-tuned MamayLM with votes from both example sets (checked examples and examples with different numbers) and the number check.
+
+## 10. Errors
+
+Mass units and fraction reduction were the hardest skills. Chain of thought made 49 mistakes on validation that are not in the list of typical errors given with the data. With programs this dropped to 13, and the fine-tuned MamayLM had only 3 left.
+
+The fine-tuned Gemma still mixes up 10, 100 and 1000 in unit conversion. For example, it turned 56 tonnes into 5600 kilograms instead of 56000, and 21 tonnes into 21/100 centners instead of 210. Once it also found 6 as the largest common divisor of 72 and 132, where the right answer is 12.
+
+## 11. Conclusions
+
+The biggest gain came from letting the model write programs and running them on an exact calculator, which moved accuracy from about 0.7 to about 0.95. Similar solved problems as examples pushed it to 0.995 without any training. Fine-tuning on the models' own correct programs and keeping only programs that also work on sibling problems closed the remaining gap. Gemma and MamayLM were close: Gemma was slightly better with chain of thought, few shot and voting over plain programs, while MamayLM was better with single programs and with solved examples in the prompt, so I used MamayLM for the final answer.
