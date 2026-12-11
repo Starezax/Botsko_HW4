@@ -66,7 +66,7 @@ After a first check on the new problems, two skills were still weak: powers and 
 
 Many problems in the train set share the same text with different numbers. I moved each correct program onto its siblings and checked whether it still gave the right answer. Only 3147 of 5451 correct programs passed. The rest were right by luck, for example they cut off digits where they should have rounded. I made a cleaner check set of 554 new problems using only programs that passed, and put the best checked program into each example in the prompt.
 
-## 9. Results
+## 8. Results
 
 | Setup | Validation | Clean new problems |
 |---|---|---|
@@ -81,12 +81,12 @@ Many problems in the train set share the same text with different numbers. I mov
 
 The final submission uses fine-tuned MamayLM with votes from both example sets (checked examples and examples with different numbers) and the number check.
 
-## 10. Errors
+## 9. Errors
 
 Mass units and fraction reduction were the hardest skills. Chain of thought made 49 mistakes on validation that are not in the list of typical errors given with the data. With programs this dropped to 13, and the fine-tuned MamayLM had only 3 left.
 
 The fine-tuned Gemma still mixes up 10, 100 and 1000 in unit conversion. For example, it turned 56 tonnes into 5600 kilograms instead of 56000, and 21 tonnes into 21/100 centners instead of 210. Once it also found 6 as the largest common divisor of 72 and 132, where the right answer is 12.
 
-## 11. Conclusions
+## 10. Conclusions
 
 The biggest gain came from letting the model write programs and running them on an exact calculator, which moved accuracy from about 0.7 to about 0.95. Similar solved problems as examples pushed it to 0.995 without any training. Fine-tuning on the models' own correct programs and keeping only programs that also work on sibling problems closed the remaining gap. Gemma and MamayLM were close: Gemma was slightly better with chain of thought, few shot and voting over plain programs, while MamayLM was better with single programs and with solved examples in the prompt, so I used MamayLM for the final answer.
