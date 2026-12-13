@@ -60,6 +60,8 @@ Validation has only 382 problems, so a score of 0.99 or 1.0 gives not much info.
 
 I fine-tuned both models with LoRA (rank 16) on 2256 correct programs for 1141 fit problems. All of these programs were written by the models themselves. Only 0.7 percent of the weights are trained. Training took one epoch with learning rate 0.0002.
 
+Here is the link to it on HuggingFace: https://huggingface.co/Starezax/mamaylm-4b-ua-school-math-pot-lora
+
 After a first check on the new problems, two skills were still weak: powers and rounding. For a second round I added more new problems from those skills, plus 500 from others, for 2939 programs in total. On the new problems all fine-tuned models scored about 0.99, and powers (0.87) and rounding (0.90) stayed the weakest.
 
 ## 7. Checking programs on sibling problems
